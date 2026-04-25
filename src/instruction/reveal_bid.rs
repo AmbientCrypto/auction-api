@@ -13,6 +13,7 @@ use bytemuck::{Pod, Zeroable};
 /// 3. `[WRITE]` Bundle account
 /// 5. `[WRITE]` Bid authority vote account
 /// 6. `[Signer]` Vote authority
+/// 7. `[READ]` Optional auction config PDA
 #[derive(Debug, Clone)]
 #[repr(C)]
 pub struct RevealBidAccounts<'a, T> {
@@ -22,6 +23,7 @@ pub struct RevealBidAccounts<'a, T> {
     pub bundle: &'a T,
     pub vote_account: &'a T,
     pub vote_authority: &'a T,
+    pub config: Option<&'a T>,
 }
 
 impl<'a, T> InstructionAccounts<'a, T> for RevealBidAccounts<'a, T> {
@@ -32,6 +34,7 @@ impl<'a, T> InstructionAccounts<'a, T> for RevealBidAccounts<'a, T> {
             .chain(std::iter::once(self.bundle))
             .chain(std::iter::once(self.vote_account))
             .chain(std::iter::once(self.vote_authority))
+            .chain(self.config.iter().copied())
     }
     fn iter_owned(&self) -> impl Iterator<Item = T>
     where

@@ -1,6 +1,9 @@
 use super::Pubkey;
 use crate::state::request_tier::RequestTier;
-use crate::{constant::PUBKEY_BYTES, MaybePubkey, VERIFIERS_PER_AUCTION};
+use crate::{
+    constant::PUBKEY_BYTES, MaybePubkey, VerifierPolicy, V3_VERIFIERS_PER_AUCTION,
+    VERIFIERS_PER_AUCTION,
+};
 use bytemuck::{Pod, Zeroable};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -71,8 +74,71 @@ pub struct VerificationState {
     pub merkle_root_iv: [u8; 16],
 }
 
+pub const JOB_REQUEST_V3_VERSION: u64 = 3;
+
+#[derive(Pod, Clone, Copy, Zeroable, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(Deserialize, Serialize))]
+#[repr(C)]
+/// V3 verification state with six mainnet verifier slots and explicit policy.
+pub struct VerificationStateV3 {
+    pub policy: VerifierPolicy,
+    pub merkle_root: [u8; 32],
+    pub assigned_verifiers: [Pubkey; V3_VERIFIERS_PER_AUCTION],
+    pub assigned_verifiers_token_ranges: [u64; V3_VERIFIERS_PER_AUCTION * 2],
+    pub verifier_states: [JobVerificationState; V3_VERIFIERS_PER_AUCTION],
+    pub verified_tokens: [u64; V3_VERIFIERS_PER_AUCTION],
+    pub output_hash: [u8; 32],
+    pub output_hash_iv: [u8; 16],
+    pub merkle_root_iv: [u8; 16],
+}
+
+impl Default for VerificationStateV3 {
+    fn default() -> Self {
+        Self {
+            policy: VerifierPolicy::mainnet_v3(),
+            merkle_root: [0; 32],
+            assigned_verifiers: [Pubkey::default(); V3_VERIFIERS_PER_AUCTION],
+            assigned_verifiers_token_ranges: [0; V3_VERIFIERS_PER_AUCTION * 2],
+            verifier_states: [JobVerificationState::default(); V3_VERIFIERS_PER_AUCTION],
+            verified_tokens: [0; V3_VERIFIERS_PER_AUCTION],
+            output_hash: [0; 32],
+            output_hash_iv: [0; 16],
+            merkle_root_iv: [0; 16],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Zeroable, Debug, PartialEq, Pod)]
+#[cfg_attr(feature = "serde", derive(Deserialize, Serialize))]
+#[repr(C)]
+/// V3 request account layout. V2 remains `JobRequest` and keeps three verifier
+/// slots for backwards compatibility.
+pub struct JobRequestV3 {
+    pub version: u64,
+    pub bundle: Pubkey,
+    pub max_price_per_output_token: u64,
+    pub max_output_tokens: u64,
+    pub context_length_tier: RequestTier,
+    pub expiry_duration_tier: RequestTier,
+    pub authority: Pubkey,
+    pub input_hash: Pubkey,
+    pub input_hash_iv: [u8; 16],
+    pub seed: [u8; 32],
+    pub bump: u64,
+    pub output_token_count: u64,
+    pub input_token_count: u64,
+    pub status: JobRequestStatus,
+    pub verification: VerificationStateV3,
+    pub input_data_account: MaybePubkey,
+    pub output_data_account: MaybePubkey,
+}
+
 impl JobRequest {
     pub const LEN: usize = std::mem::size_of::<JobRequest>();
+}
+
+impl JobRequestV3 {
+    pub const LEN: usize = std::mem::size_of::<JobRequestV3>();
 }
 
 #[derive(Clone, Copy, Zeroable, Debug, PartialEq, Default)]
@@ -145,5 +211,52 @@ impl Default for JobRequest {
             input_data_account: None.into(),
             output_data_account: None.into(),
         }
+    }
+}
+
+impl Default for JobRequestV3 {
+    fn default() -> Self {
+        Self {
+            version: JOB_REQUEST_V3_VERSION,
+            max_price_per_output_token: 0,
+            max_output_tokens: 0,
+            context_length_tier: RequestTier::Eco,
+            expiry_duration_tier: RequestTier::Eco,
+            bundle: Pubkey::default(),
+            authority: Pubkey::default(),
+            input_hash: Default::default(),
+            seed: [0; PUBKEY_BYTES],
+            bump: 0,
+            output_token_count: 0,
+            input_token_count: 0,
+            status: Default::default(),
+            verification: Default::default(),
+            input_hash_iv: Default::default(),
+            input_data_account: None.into(),
+            output_data_account: None.into(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v2_job_request_keeps_three_verifier_slots() {
+        assert_eq!(VERIFIERS_PER_AUCTION, 3);
+        assert_eq!(
+            std::mem::size_of_val(&VerificationState::default().assigned_verifiers),
+            3 * PUBKEY_BYTES
+        );
+    }
+
+    #[test]
+    fn v3_job_request_has_six_slots_and_mainnet_policy() {
+        let request = JobRequestV3::default();
+        assert_eq!(request.version, JOB_REQUEST_V3_VERSION);
+        assert_eq!(request.verification.assigned_verifiers.len(), 6);
+        assert_eq!(request.verification.policy.active_verifier_count, 6);
+        assert_eq!(request.verification.policy.quorum_threshold, 4);
     }
 }

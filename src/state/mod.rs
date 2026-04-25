@@ -1,8 +1,11 @@
 pub mod auction;
 pub mod bid;
 pub mod bundle;
+pub mod bundle_escrow_v2;
 pub mod bundle_registry;
+pub mod config;
 pub mod job_request;
+pub mod layout;
 pub mod metadata;
 pub mod request_tier;
 
@@ -11,9 +14,12 @@ pub use bid::*;
 #[cfg(feature = "serde")]
 use borsh::{BorshDeserialize, BorshSerialize};
 pub use bundle::*;
+pub use bundle_escrow_v2::*;
 pub use bundle_registry::*;
 use bytemuck::{Pod, Zeroable};
+pub use config::*;
 pub use job_request::*;
+pub use layout::*;
 pub use metadata::*;
 pub use request_tier::RequestTier;
 #[cfg(feature = "serde")]

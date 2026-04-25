@@ -11,6 +11,7 @@ use bytemuck::{Pod, Zeroable};
 /// 1. `[WRITE]` New bundle account
 /// 2. `[WRITE]` Bundle registry account
 /// 3. `[READ]` System program
+/// 4. `[READ]` Optional auction config PDA
 #[derive(Debug, Clone)]
 #[repr(C)]
 pub struct InitBundleAccounts<'a, T> {
@@ -18,6 +19,7 @@ pub struct InitBundleAccounts<'a, T> {
     pub bundle: &'a T,
     pub registry: &'a T,
     pub system_program: &'a T,
+    pub config: Option<&'a T>,
 }
 impl<'a, T> InstructionAccounts<'a, T> for InitBundleAccounts<'a, T> {
     fn iter(&'a self) -> impl Iterator<Item = &'a T> {
@@ -25,6 +27,7 @@ impl<'a, T> InstructionAccounts<'a, T> for InitBundleAccounts<'a, T> {
             .chain(std::iter::once(self.bundle))
             .chain(std::iter::once(self.registry))
             .chain(std::iter::once(self.system_program))
+            .chain(self.config.iter().copied())
     }
     fn iter_owned(&self) -> impl Iterator<Item = T>
     where
